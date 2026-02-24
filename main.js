@@ -57,6 +57,15 @@ function addToHistory(text) {
     }
 }
 
+function deleteFromHistory(text) {
+    clipboardHistory = clipboardHistory.filter(item => item.content !== text);
+    saveHistory();
+    
+    if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.webContents.send('clipboard-update', clipboardHistory);
+    }
+}
+
 function startClipboardMonitor() {
     lastClipboardContent = clipboard.readText();
     
@@ -123,6 +132,9 @@ function createWindow() {
         height: 600,
         minWidth: 300,
         minHeight: 400,
+        frame: false,
+        transparent: false,
+        backgroundColor: '#0f0f1a',
         webPreferences: {
             preload: path.join(__dirname, 'preload.js'),
             contextIsolation: true,
@@ -143,6 +155,14 @@ function createWindow() {
             event.preventDefault();
             mainWindow.hide();
         }
+    });
+    
+    mainWindow.on('minimize', () => {
+        mainWindow.webContents.send('window-minimized');
+    });
+    
+    mainWindow.on('restore', () => {
+        mainWindow.webContents.send('window-restored');
     });
 }
 
@@ -186,6 +206,25 @@ ipcMain.handle('clear-history', () => {
     saveHistory();
     if (mainWindow && !mainWindow.isDestroyed()) {
         mainWindow.webContents.send('clipboard-update', clipboardHistory);
+    }
+    return true;
+});
+
+ipcMain.handle('delete-item', (event, text) => {
+    deleteFromHistory(text);
+    return true;
+});
+
+ipcMain.handle('minimize-window', () => {
+    if (mainWindow) {
+        mainWindow.minimize();
+    }
+    return true;
+});
+
+ipcMain.handle('close-window', () => {
+    if (mainWindow) {
+        mainWindow.hide();
     }
     return true;
 });

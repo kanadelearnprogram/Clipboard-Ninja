@@ -1,9 +1,19 @@
+const appContainer = document.getElementById('appContainer');
 const historyList = document.getElementById('historyList');
 const recordCount = document.getElementById('recordCount');
-const clearBtn = document.getElementById('clearBtn');
+const clearAllBtn = document.getElementById('clearAllBtn');
+const searchInput = document.getElementById('searchInput');
+const searchWrapper = document.getElementById('searchWrapper');
 const toast = document.getElementById('toast');
+const confirmDialog = document.getElementById('confirmDialog');
+const cancelClear = document.getElementById('cancelClear');
+const confirmClear = document.getElementById('confirmClear');
+const minimizeBtn = document.getElementById('minimizeBtn');
+const closeBtn = document.getElementById('closeBtn');
 
 let clipboardHistory = [];
+let filteredHistory = [];
+let searchQuery = '';
 
 function formatTime(timestamp) {
     const date = new Date(timestamp);
@@ -28,44 +38,70 @@ function formatTime(timestamp) {
     }
 }
 
-function truncateContent(content, maxLength = 100) {
+function truncateContent(content, maxLength = 80) {
     if (content.length <= maxLength) {
-        return content;
+        return escapeHtml(content);
     }
-    return content.substring(0, maxLength) + '...';
-}
-
-function renderHistory() {
-    if (clipboardHistory.length === 0) {
-        historyList.innerHTML = `
-            <div class="empty-state">
-                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
-                </svg>
-                <p>暂无剪贴板历史</p>
-                <p style="margin-top: 8px; font-size: 12px;">复制内容后将自动显示在这里</p>
-            </div>
-        `;
-    } else {
-        historyList.innerHTML = clipboardHistory.map((item, index) => `
-            <div class="history-item" data-index="${index}" data-content="${escapeHtml(item.content)}">
-                <div class="history-content">${escapeHtml(truncateContent(item.content))}</div>
-                <div class="history-time">${formatTime(item.timestamp)}</div>
-            </div>
-        `).join('');
-        
-        document.querySelectorAll('.history-item').forEach(item => {
-            item.addEventListener('click', handleItemClick);
-        });
-    }
-    
-    recordCount.textContent = `${clipboardHistory.length} 条记录`;
+    return escapeHtml(content.substring(0, maxLength));
 }
 
 function escapeHtml(text) {
     const div = document.createElement('div');
     div.textContent = text;
     return div.innerHTML;
+}
+
+function filterHistory() {
+    if (!searchQuery.trim()) {
+        filteredHistory = [...clipboardHistory];
+    } else {
+        const query = searchQuery.toLowerCase();
+        filteredHistory = clipboardHistory.filter(item => 
+            item.content.toLowerCase().includes(query)
+        );
+    }
+    renderHistory();
+}
+
+function renderHistory() {
+    if (filteredHistory.length === 0) {
+        historyList.innerHTML = `
+            <div class="empty-state">
+                <div class="ninja-animation">
+                    <div class="ninja-icon">🥷</div>
+                    <div class="clipboard-icon">📋</div>
+                </div>
+                <p>暂无剪贴板历史</p>
+                <p>复制内容后将自动显示在这里</p>
+            </div>
+        `;
+    } else {
+        historyList.innerHTML = filteredHistory.map((item, index) => `
+            <div class="history-item" data-index="${index}" tabindex="0">
+                <div class="item-content">
+                    <div class="history-content">${truncateContent(item.content)}</div>
+                    <div class="item-actions">
+                        <button class="action-btn copy" data-action="copy" title="复制">📋</button>
+                        <button class="action-btn delete" data-action="delete" title="删除">🗑️</button>
+                    </div>
+                </div>
+                <div class="history-time">${formatTime(item.timestamp)}</div>
+            </div>
+        `).join('');
+        
+        document.querySelectorAll('.history-item').forEach(item => {
+            item.addEventListener('click', handleItemClick);
+            item.addEventListener('keydown', handleItemKeydown);
+            item.addEventListener('focus', () => item.classList.add('keyboard-focus'));
+            item.addEventListener('blur', () => item.classList.remove('keyboard-focus'));
+        });
+        
+        document.querySelectorAll('.action-btn').forEach(btn => {
+            btn.addEventListener('click', handleActionClick);
+        });
+    }
+    
+    recordCount.textContent = `${filteredHistory.length} 条记录`;
 }
 
 function showToast(message) {
@@ -77,48 +113,202 @@ function showToast(message) {
 }
 
 async function handleItemClick(event) {
+    if (event.target.classList.contains('action-btn')) return;
+    
     const index = parseInt(event.currentTarget.dataset.index);
-    const content = clipboardHistory[index].content;
+    const content = filteredHistory[index].content;
     
     try {
         await window.electronAPI.copyToClipboard(content);
+        
+        const item = event.currentTarget;
+        item.classList.add('copied');
+        setTimeout(() => item.classList.remove('copied'), 600);
+        
         showToast('已复制!');
+        
+        const originalIndex = clipboardHistory.findIndex(h => h.content === content);
+        if (originalIndex > 0) {
+            setTimeout(() => {
+                const items = document.querySelectorAll('.history-item');
+                if (items[originalIndex]) {
+                    items[originalIndex].classList.add('highlighted');
+                    setTimeout(() => items[originalIndex].classList.remove('highlighted'), 2000);
+                }
+            }, 800);
+        }
     } catch (error) {
         console.error('Failed to copy:', error);
         showToast('复制失败');
     }
 }
 
+function handleItemKeydown(event) {
+    if (event.key === 'Enter' || event.key === ' ') {
+        event.preventDefault();
+        handleItemClick(event);
+    }
+}
+
+async function handleActionClick(event) {
+    event.stopPropagation();
+    const action = event.currentTarget.dataset.action;
+    const item = event.currentTarget.closest('.history-item');
+    const index = parseInt(item.dataset.index);
+    const content = filteredHistory[index].content;
+    
+    if (action === 'copy') {
+        try {
+            await window.electronAPI.copyToClipboard(content);
+            item.classList.add('copied');
+            setTimeout(() => item.classList.remove('copied'), 600);
+            showToast('已复制!');
+        } catch (error) {
+            console.error('Failed to copy:', error);
+            showToast('复制失败');
+        }
+    } else if (action === 'delete') {
+        item.classList.add('deleting');
+        
+        setTimeout(() => {
+            const originalContent = filteredHistory[index].content;
+            clipboardHistory = clipboardHistory.filter(h => h.content !== originalContent);
+            window.electronAPI.deleteItem(originalContent);
+            
+            filteredHistory = filteredHistory.filter((_, i) => i !== index);
+            renderHistory();
+            
+            showToast('已删除');
+        }, 400);
+    }
+}
+
 async function loadHistory() {
     try {
         clipboardHistory = await window.electronAPI.getClipboardHistory();
+        filteredHistory = [...clipboardHistory];
         renderHistory();
     } catch (error) {
         console.error('Failed to load history:', error);
     }
 }
 
-async function clearHistory() {
-    if (clipboardHistory.length === 0) return;
+function showConfirmDialog() {
+    if (filteredHistory.length === 0) return;
+    confirmDialog.classList.add('show');
+}
+
+function hideConfirmDialog() {
+    confirmDialog.classList.remove('show');
+}
+
+async function clearAllHistory() {
+    hideConfirmDialog();
     
-    const confirmed = confirm('确定要清空所有历史记录吗？');
-    if (!confirmed) return;
+    const items = document.querySelectorAll('.history-item');
+    items.forEach((item, index) => {
+        item.style.animationDelay = `${index * 0.05}s`;
+        item.classList.add('deleting');
+    });
     
-    try {
-        await window.electronAPI.clearHistory();
+    setTimeout(() => {
         clipboardHistory = [];
+        filteredHistory = [];
+        window.electronAPI.clearHistory();
         renderHistory();
         showToast('已清空');
-    } catch (error) {
-        console.error('Failed to clear history:', error);
-    }
+    }, items.length * 50 + 400);
 }
+
+searchInput.addEventListener('input', (e) => {
+    searchQuery = e.target.value;
+    filterHistory();
+});
+
+searchInput.addEventListener('focus', () => {
+    searchWrapper.classList.add('focused');
+});
+
+searchInput.addEventListener('blur', () => {
+    searchWrapper.classList.remove('focused');
+});
+
+clearAllBtn.addEventListener('click', showConfirmDialog);
+cancelClear.addEventListener('click', hideConfirmDialog);
+confirmClear.addEventListener('click', clearAllHistory);
+
+confirmDialog.addEventListener('click', (e) => {
+    if (e.target === confirmDialog) {
+        hideConfirmDialog();
+    }
+});
+
+window.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && confirmDialog.classList.contains('show')) {
+        hideConfirmDialog();
+    }
+});
 
 window.electronAPI.onClipboardUpdate((history) => {
     clipboardHistory = history;
-    renderHistory();
+    filterHistory();
 });
 
-clearBtn.addEventListener('click', clearHistory);
+if (minimizeBtn) {
+    minimizeBtn.addEventListener('click', () => {
+        window.electronAPI.minimizeWindow();
+    });
+}
+
+if (closeBtn) {
+    closeBtn.addEventListener('click', () => {
+        window.electronAPI.closeWindow();
+    });
+}
+
+document.addEventListener('visibilitychange', () => {
+    if (document.hidden) {
+        appContainer.classList.remove('focused');
+    } else {
+        appContainer.classList.add('focused');
+    }
+});
+
+window.addEventListener('blur', () => {
+    appContainer.classList.remove('focused');
+});
+
+window.addEventListener('focus', () => {
+    appContainer.classList.add('focused');
+});
+
+let scrollTimeout;
+historyList.addEventListener('scroll', () => {
+    clearTimeout(scrollTimeout);
+    historyList.style.transition = 'filter 0.1s ease';
+    historyList.style.filter = 'blur(2px)';
+    
+    scrollTimeout = setTimeout(() => {
+        historyList.style.filter = 'blur(0)';
+    }, 150);
+});
+
+if (window.electronAPI.onWindowMinimized) {
+    window.electronAPI.onWindowMinimized(() => {
+        appContainer.classList.add('window-minimizing');
+    });
+}
+
+if (window.electronAPI.onWindowRestored) {
+    window.electronAPI.onWindowRestored(() => {
+        appContainer.classList.remove('window-minimizing');
+        appContainer.classList.add('window-restoring');
+        setTimeout(() => {
+            appContainer.classList.remove('window-restoring');
+        }, 400);
+    });
+}
+
+appContainer.classList.add('focused');
 
 loadHistory();
