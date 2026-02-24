@@ -1,0 +1,15 @@
+{
+  "name": "clipboard-ninja",
+  "version": "1.0.0",
+  "description": "Build a lightweight Electron desktop application to automatically record the user's clipboard history.",
+  "main": "main.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1",
+    "start": "electron ." 
+  },
+  "author": "",
+  "license": "ISC",
+  "devDependencies": {
+    "electron": "^40.6.0"
+  }
+}
