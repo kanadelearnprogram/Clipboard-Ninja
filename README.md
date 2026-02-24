@@ -40,11 +40,36 @@ npm install
 npm start
 ```
 
-### 打包发布
+## 打包发布
+
+### 安装打包工具
 
 ```bash
-npm run build
+npm install electron-builder --save-dev
 ```
+
+### 打包命令
+
+```bash
+# 打包当前平台
+npm run build
+
+# 仅打包 Windows
+npm run build:win
+
+# 仅打包 macOS
+npm run build:mac
+
+# 仅打包 Linux
+npm run build:linux
+```
+
+### 打包输出
+
+打包完成后，在 `dist` 文件夹中找到：
+- **Windows**: `Clipboard Ninja Setup.exe` (NSIS 安装包)
+- **macOS**: `Clipboard Ninja.dmg`
+- **Linux**: `Clipboard Ninja.AppImage`
 
 ## 项目结构
 
@@ -56,7 +81,8 @@ clipboard-ninja/
 ├── index.html       # 页面结构
 ├── styles.css       # 样式文件
 ├── package.json     # 项目配置
-└── README.md        # 说明文档
+├── README.md        # 说明文档
+└── dist/            # 打包输出目录
 ```
 
 ## 技术栈
@@ -64,6 +90,7 @@ clipboard-ninja/
 - **Electron** - 桌面应用框架
 - **原生 HTML/CSS/JS** - 无需前端框架
 - **Node.js** - 后端逻辑
+- **electron-builder** - 打包工具
 
 ## 数据存储
 
